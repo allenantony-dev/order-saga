@@ -1,6 +1,14 @@
 spring:
   application:
     name: orders
+  datasource:
+    url: jdbc:postgresql://localhost:5441/orders
+    username: orders
+    password: orders
+  jackson:
+    deserialization:
+      # Otherwise a quantity of 1.5 is silently read as 1.
+      accept-float-as-int: false
 
 server:
   port: 8081
