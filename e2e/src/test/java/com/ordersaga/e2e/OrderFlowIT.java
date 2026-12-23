@@ -56,6 +56,24 @@ class OrderFlowIT {
     }
 
     @Test
+    void aFailedPaymentCancelsTheOrderAndReleasesTheStock() throws Exception {
+        createWallet(3, 749_699);
+        long productId = createProduct(10);
+
+        JsonNode order = finishedOrder(3, productId, 3);
+
+        assertThat(order.get("status").asString()).isEqualTo("CANCELLED");
+        assertThat(order.get("reason").asString()).isEqualTo("Not enough money in the wallet");
+        // orders and inventory each react to PaymentFailed, so the stock may return a moment later.
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        while (stockOf(productId) != 10 && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+        }
+        assertThat(stockOf(productId)).isEqualTo(10);
+        assertThat(balanceOf(3)).isEqualTo(749_699);
+    }
+
+    @Test
     void anOrderForTooMuchStockIsRejected() throws Exception {
         createWallet(2, 1_000_000);
         long productId = createProduct(2);

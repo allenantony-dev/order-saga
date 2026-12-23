@@ -32,6 +32,13 @@ public class OrderOutcomeListener {
         finish(event.eventId(), event.orderId(), OrderStatus.CONFIRMED, null);
     }
 
+    @KafkaListener(topics = Topics.PAYMENT_FAILED)
+    @Transactional
+    public void onPaymentFailed(String payload) {
+        PaymentFailed event = json.readValue(payload, PaymentFailed.class);
+        finish(event.eventId(), event.orderId(), OrderStatus.CANCELLED, event.reason());
+    }
+
     @KafkaListener(topics = Topics.STOCK_REJECTED)
     @Transactional
     public void onStockRejected(String payload) {

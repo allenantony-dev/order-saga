@@ -45,6 +45,16 @@ class OrderOutcomeListenerTest {
     }
 
     @Test
+    void paymentFailedCancelsTheOrderWithTheReason() {
+        UUID orderId = service.place(null, 1, 2, 3).orderId();
+
+        handle(Topics.PAYMENT_FAILED, orderId, ", \"reason\": \"Customer 1 has no wallet\"");
+
+        assertThat(orders.find(orderId)).contains(
+                new Order(orderId, 1, 2, 3, OrderStatus.CANCELLED, "Customer 1 has no wallet"));
+    }
+
+    @Test
     void stockRejectedRejectsTheOrderWithTheReason() {
         UUID orderId = service.place(null, 1, 2, 3).orderId();
 

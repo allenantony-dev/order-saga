@@ -17,13 +17,15 @@ public class OrderCreatedListener {
 
     private final ProcessedEvents processedEvents;
     private final ProductRepository products;
+    private final ReservationRepository reservations;
     private final Outbox outbox;
     private final ObjectMapper json;
 
-    public OrderCreatedListener(ProcessedEvents processedEvents, ProductRepository products, Outbox outbox,
-            ObjectMapper json) {
+    public OrderCreatedListener(ProcessedEvents processedEvents, ProductRepository products,
+            ReservationRepository reservations, Outbox outbox, ObjectMapper json) {
         this.processedEvents = processedEvents;
         this.products = products;
+        this.reservations = reservations;
         this.outbox = outbox;
         this.json = json;
     }
@@ -40,6 +42,7 @@ public class OrderCreatedListener {
 
         Optional<Long> totalAmount = products.reserve(event.productId(), event.quantity());
         if (totalAmount.isPresent()) {
+            reservations.create(orderId, event.productId(), event.quantity());
             outbox.add(Topics.STOCK_RESERVED, orderId,
                     new StockReserved(UUID.randomUUID(), orderId, event.customerId(), totalAmount.get()));
             log.info("orderId={} reserved {} of product {}", orderId, event.quantity(), event.productId());

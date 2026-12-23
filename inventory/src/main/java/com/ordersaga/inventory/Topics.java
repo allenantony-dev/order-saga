@@ -13,6 +13,7 @@ public class Topics {
     public static final String ORDER_CREATED = "order-created";
     public static final String STOCK_RESERVED = "stock-reserved";
     public static final String STOCK_REJECTED = "stock-rejected";
+    public static final String PAYMENT_FAILED = "payment-failed";
 
     /** Spring Kafka's default suffix for dead-letter topics. */
     public static final String DLT = "-dlt";
@@ -20,7 +21,7 @@ public class Topics {
     @Bean
     NewTopics kafkaTopics() {
         return new NewTopics(topic(ORDER_CREATED), topic(STOCK_RESERVED), topic(STOCK_REJECTED),
-                topic(ORDER_CREATED + DLT));
+                topic(PAYMENT_FAILED), topic(ORDER_CREATED + DLT), topic(PAYMENT_FAILED + DLT));
     }
 
     private static NewTopic topic(String name) {
