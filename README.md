@@ -11,17 +11,33 @@ Each section under [The design, problem by problem](#the-design-problem-by-probl
 ## How it works
 
 ```mermaid
-flowchart LR
-    client([Client]) -->|POST /orders| orders
-    orders[orders<br/>own database] -->|order-created| inventory[inventory<br/>own database]
-    inventory -->|stock-reserved| payments[payments<br/>own database]
-    inventory -->|stock-rejected| orders
-    payments -->|payment-completed| orders
-    payments -->|payment-failed| orders
-    payments -->|payment-failed| inventory
+sequenceDiagram
+    actor Client
+    participant orders
+    participant inventory
+    participant payments
+
+    Client->>orders: POST /orders
+    orders-->>Client: 202 PENDING
+    orders->>inventory: order-created
+    alt not enough stock
+        inventory->>orders: stock-rejected
+        Note over orders: REJECTED
+    else stock reserved
+        inventory->>payments: stock-reserved
+        alt wallet charged
+            payments->>orders: payment-completed
+            Note over orders: CONFIRMED
+        else payment failed
+            payments->>orders: payment-failed
+            Note over orders: CANCELLED
+            payments->>inventory: payment-failed
+            Note over inventory: stock released
+        end
+    end
 ```
 
-Every arrow between services is a Kafka topic.
+Every arrow between two services is a Kafka topic, and each service has its own database.
 
 1. `POST /orders` saves the order as `PENDING` and returns `202` straight away.
 2. `inventory` tries to reserve the stock. If it can't, the order becomes `REJECTED`.
