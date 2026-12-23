@@ -5,6 +5,14 @@ spring:
     url: jdbc:postgresql://localhost:5441/orders
     username: orders
     password: orders
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      properties:
+        # Fail within seconds when Kafka is down. The outbox keeps the event and tries again.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
   jackson:
     deserialization:
       # Otherwise a quantity of 1.5 is silently read as 1.
@@ -12,3 +20,6 @@ spring:
 
 server:
   port: 8081
+
+outbox:
+  poll-interval: 200ms
