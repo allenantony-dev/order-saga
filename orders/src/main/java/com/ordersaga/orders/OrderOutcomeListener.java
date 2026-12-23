@@ -9,25 +9,26 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+/** Gives an order its final status once inventory or payments has decided its outcome. */
 @Component
-public class StockListener {
+public class OrderOutcomeListener {
 
-    private static final Logger log = LoggerFactory.getLogger(StockListener.class);
+    private static final Logger log = LoggerFactory.getLogger(OrderOutcomeListener.class);
 
     private final ProcessedEvents processedEvents;
     private final OrderRepository orders;
     private final ObjectMapper json;
 
-    public StockListener(ProcessedEvents processedEvents, OrderRepository orders, ObjectMapper json) {
+    public OrderOutcomeListener(ProcessedEvents processedEvents, OrderRepository orders, ObjectMapper json) {
         this.processedEvents = processedEvents;
         this.orders = orders;
         this.json = json;
     }
 
-    @KafkaListener(topics = Topics.STOCK_RESERVED)
+    @KafkaListener(topics = Topics.PAYMENT_COMPLETED)
     @Transactional
-    public void onStockReserved(String payload) {
-        StockReserved event = json.readValue(payload, StockReserved.class);
+    public void onPaymentCompleted(String payload) {
+        PaymentCompleted event = json.readValue(payload, PaymentCompleted.class);
         finish(event.eventId(), event.orderId(), OrderStatus.CONFIRMED, null);
     }
 

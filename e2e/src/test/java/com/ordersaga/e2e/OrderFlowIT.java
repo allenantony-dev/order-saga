@@ -24,40 +24,56 @@ class OrderFlowIT {
 
     static ServiceProcess orders;
     static ServiceProcess inventory;
+    static ServiceProcess payments;
 
     @BeforeAll
     static void startServices() throws Exception {
         orders = new ServiceProcess("orders", POSTGRES, KAFKA);
         inventory = new ServiceProcess("inventory", POSTGRES, KAFKA);
+        payments = new ServiceProcess("payments", POSTGRES, KAFKA);
         orders.awaitStarted();
         inventory.awaitStarted();
+        payments.awaitStarted();
     }
 
     @AfterAll
     static void stopServices() throws Exception {
         orders.close();
         inventory.close();
+        payments.close();
     }
 
     @Test
     void happyPathEndsInConfirmed() throws Exception {
+        createWallet(1, 1_000_000);
         long productId = createProduct(10);
 
-        JsonNode order = finishedOrder(productId, 3);
+        JsonNode order = finishedOrder(1, productId, 3);
 
         assertThat(order.get("status").asString()).isEqualTo("CONFIRMED");
         assertThat(stockOf(productId)).isEqualTo(7);
+        assertThat(balanceOf(1)).isEqualTo(250_300);
     }
 
     @Test
     void anOrderForTooMuchStockIsRejected() throws Exception {
+        createWallet(2, 1_000_000);
         long productId = createProduct(2);
 
-        JsonNode order = finishedOrder(productId, 3);
+        JsonNode order = finishedOrder(2, productId, 3);
 
         assertThat(order.get("status").asString()).isEqualTo("REJECTED");
         assertThat(order.get("reason").asString()).isEqualTo("Not enough stock");
         assertThat(stockOf(productId)).isEqualTo(2);
+        assertThat(balanceOf(2)).isEqualTo(1_000_000);
+    }
+
+    private static void createWallet(long customerId, long balancePaise) throws Exception {
+        payments.post("/wallets", "{\"customerId\": " + customerId + ", \"balancePaise\": " + balancePaise + "}");
+    }
+
+    private static long balanceOf(long customerId) throws Exception {
+        return payments.get("/wallets/" + customerId).get("balancePaise").asLong();
     }
 
     private static long createProduct(int stock) throws Exception {
@@ -70,9 +86,9 @@ class OrderFlowIT {
     }
 
     /** Places an order and waits until it is no longer PENDING. */
-    private static JsonNode finishedOrder(long productId, int quantity) throws Exception {
+    private static JsonNode finishedOrder(long customerId, long productId, int quantity) throws Exception {
         JsonNode order = orders.post("/orders",
-                "{\"customerId\": 1, \"productId\": " + productId + ", \"quantity\": " + quantity + "}");
+                "{\"customerId\": " + customerId + ", \"productId\": " + productId + ", \"quantity\": " + quantity + "}");
         assertThat(order.get("status").asString()).isEqualTo("PENDING");
 
         long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();

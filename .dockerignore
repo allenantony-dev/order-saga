@@ -1,3 +1,4 @@
 *
 !orders/target/*.jar
 !inventory/target/*.jar
+!payments/target/*.jar

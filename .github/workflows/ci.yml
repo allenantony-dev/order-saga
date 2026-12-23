@@ -40,4 +40,4 @@ jobs:
 
       - name: Show service logs
         if: failure()
-        run: docker compose logs orders inventory
+        run: docker compose logs orders inventory payments
