@@ -1,6 +1,14 @@
 spring:
   application:
     name: inventory
+  datasource:
+    url: jdbc:postgresql://localhost:5442/inventory
+    username: inventory
+    password: inventory
+  jackson:
+    deserialization:
+      # Otherwise a price of 10.5 is silently stored as 10.
+      accept-float-as-int: false
 
 server:
   port: 8082
