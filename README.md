@@ -131,6 +131,14 @@ If a poller crashes after Kafka acknowledges an event but before the row is mark
 
 Each consumer records the `eventId` in `processed_events`, in the same transaction as the change it makes. A repeated event finds its ID already there and does nothing. Order updates also apply only to `PENDING` orders, so a late event can't change a finished one.
 
+### A different event asks for the same payment
+
+[`b502aec`](https://github.com/allenantony-dev/order-saga/commit/b502aec)
+
+`processed_events` recognises an event by its ID, so it can't catch a second `StockReserved` for the same order with a new ID. `inventory` doesn't send one today, but a bug or a hand-made replay could. When I sent one, a paid order was charged again, and an order that had already failed was charged after a top-up.
+
+`payments` now has a row for every order it has handled, with the customer, amount, status (`COMPLETED` or `FAILED`), reason and time. `order_id` is the primary key, and the row is inserted before the wallet is touched, in the same transaction as the charge and the outgoing event. If the order already has a row, nothing is charged and no second result is sent.
+
 ### The payment fails after the stock is reserved
 
 [`7359c88`](https://github.com/allenantony-dev/order-saga/commit/7359c88) · [`2cb796b`](https://github.com/allenantony-dev/order-saga/commit/2cb796b)
@@ -193,7 +201,7 @@ Each service has its own copy of the outbox and the event classes. A shared libr
 
 ## Tests
 
-68 tests run against real Postgres and Kafka through Testcontainers. They fail without Docker rather than skipping. [CI](https://github.com/allenantony-dev/order-saga/actions/workflows/ci.yml) runs all of them and the crash test on every push.
+72 tests run against real Postgres and Kafka through Testcontainers. They fail without Docker rather than skipping. [CI](https://github.com/allenantony-dev/order-saga/actions/workflows/ci.yml) runs all of them and the crash test on every push.
 
 | Scenario | Result |
 |---|---|
@@ -202,6 +210,9 @@ Each service has its own copy of the outbox and the event classes. A shared libr
 | 20 concurrent charges on a wallet that covers 10 | Exactly 10 succeed |
 | `OrderCreated` delivered twice | Stock reserved once |
 | `StockReserved` delivered twice | Wallet charged once |
+| Second `StockReserved` with a new ID, order already paid | Not charged again |
+| Second `StockReserved` with a new ID, payment already failed | Not charged, even after a top-up |
+| Completed and failed payments | Recorded with status and reason |
 | `PaymentFailed` delivered twice | Stock released once |
 | Order placed while Kafka is unresponsive | Event published when it returns |
 | Database down for longer than the normal retries last | Event handled when it returns, not dead-lettered |
