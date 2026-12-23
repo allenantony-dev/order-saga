@@ -45,4 +45,20 @@ public class ProductRepository {
                 .query(Product.class)
                 .optional();
     }
+
+    /**
+     * Takes the stock and returns the total price, or empty if there is not enough. The stock check
+     * and the write are one statement, so concurrent reservations cannot act on the same stock.
+     */
+    public Optional<Long> reserve(long productId, int quantity) {
+        return jdbc.sql("""
+                        UPDATE products SET stock = stock - :quantity
+                        WHERE id = :id AND stock >= :quantity
+                        RETURNING price_paise * :quantity
+                        """)
+                .param("id", productId)
+                .param("quantity", quantity)
+                .query(Long.class)
+                .optional();
+    }
 }
