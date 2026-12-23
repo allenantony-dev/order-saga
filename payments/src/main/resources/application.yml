@@ -1,6 +1,18 @@
 spring:
   application:
     name: payments
+  datasource:
+    url: jdbc:postgresql://localhost:5443/payments
+    username: payments
+    password: payments
+    hikari:
+      data-source-properties:
+        # Seconds. Without it, a connection that dies silently blocks its thread forever.
+        socketTimeout: 30
+  jackson:
+    deserialization:
+      # Otherwise an amount of 10.5 is silently read as 10.
+      accept-float-as-int: false
 
 server:
   port: 8083
