@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: payments
+
+server:
+  port: 8083
