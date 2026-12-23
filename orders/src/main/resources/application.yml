@@ -5,6 +5,10 @@ spring:
     url: jdbc:postgresql://localhost:5441/orders
     username: orders
     password: orders
+    hikari:
+      data-source-properties:
+        # Seconds. Without it, a connection that dies silently blocks its thread forever.
+        socketTimeout: 30
   kafka:
     bootstrap-servers: localhost:9092
     consumer:
@@ -31,3 +35,5 @@ outbox:
 consumer:
   # Doubles each time: 1, 2, 4, 8 and 16 seconds, then the dead-letter topic.
   first-retry-ms: 1000
+  # While the database is down, retries never stop and the pause grows no longer than this.
+  max-outage-retry-ms: 10000

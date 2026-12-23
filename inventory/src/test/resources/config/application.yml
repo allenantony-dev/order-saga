@@ -1,3 +1,11 @@
-# Overrides the main application.yml with short retries, to keep the tests fast.
+# Overrides the main application.yml with short timeouts and retries, to keep the tests fast.
+spring:
+  datasource:
+    hikari:
+      connection-timeout: 1000
+      data-source-properties:
+        socketTimeout: 2
+
 consumer:
   first-retry-ms: 100
+  max-outage-retry-ms: 500

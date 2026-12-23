@@ -12,13 +12,18 @@ import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
 @IntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 class OrderCreatedListenerTest {
 
     @Autowired
@@ -29,6 +34,9 @@ class OrderCreatedListenerTest {
 
     @Autowired
     ConsumerFactory<String, String> consumers;
+
+    @Autowired
+    PostgreSQLContainer postgres;
 
     @Autowired
     JdbcClient jdbc;
@@ -102,6 +110,26 @@ class OrderCreatedListenerTest {
 
         published(Topics.STOCK_RESERVED, order.orderId());
         assertThat(products.find(productId).orElseThrow().stock()).isEqualTo(7);
+    }
+
+    @Test
+    void anEventIsNeverDeadLetteredBecauseTheDatabaseIsDown(CapturedOutput output) {
+        long productId = products.create("Shelf", 150000, 10).productId();
+        OrderCreated order = orderFor(productId, 3);
+
+        postgres.getDockerClient().pauseContainerCmd(postgres.getContainerId()).exec();
+        try {
+            send(order.orderId().toString(), order);
+            // Any other error is dead-lettered after attempt 6.
+            await().atMost(Duration.ofSeconds(40))
+                    .until(() -> output.getOut().contains("orderId=" + order.orderId() + " attempt 8 failed"));
+        } finally {
+            postgres.getDockerClient().unpauseContainerCmd(postgres.getContainerId()).exec();
+        }
+
+        published(Topics.STOCK_RESERVED, order.orderId());
+        assertThat(products.find(productId).orElseThrow().stock()).isEqualTo(7);
+        assertThat(outboxOf(order.orderId())).hasSize(1);
     }
 
     @Test

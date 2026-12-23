@@ -9,3 +9,4 @@ spring:
 
 consumer:
   first-retry-ms: 100
+  max-outage-retry-ms: 500
