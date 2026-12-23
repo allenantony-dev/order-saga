@@ -1,0 +1,3 @@
+*
+!orders/target/*.jar
+!inventory/target/*.jar

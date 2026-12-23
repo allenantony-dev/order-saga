@@ -1,4 +1,46 @@
 services:
+  orders:
+    build:
+      context: .
+      args:
+        SERVICE: orders
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://orders-db:5432/orders
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      orders-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8081"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  inventory:
+    build:
+      context: .
+      args:
+        SERVICE: inventory
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://inventory-db:5432/inventory
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    ports:
+      - "127.0.0.1:8082:8082"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      inventory-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8082"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   kafka:
     image: apache/kafka:4.4.0
     environment:
