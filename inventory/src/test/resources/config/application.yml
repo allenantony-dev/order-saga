@@ -1,0 +1,3 @@
+# Overrides the main application.yml with short retries, to keep the tests fast.
+consumer:
+  first-retry-ms: 100

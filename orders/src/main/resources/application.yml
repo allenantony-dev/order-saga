@@ -27,3 +27,7 @@ server:
 
 outbox:
   poll-interval: 200ms
+
+consumer:
+  # Doubles each time: 1, 2, 4, 8 and 16 seconds, then the dead-letter topic.
+  first-retry-ms: 1000

@@ -14,9 +14,13 @@ public class Topics {
     public static final String STOCK_RESERVED = "stock-reserved";
     public static final String STOCK_REJECTED = "stock-rejected";
 
+    /** Spring Kafka's default suffix for dead-letter topics. */
+    public static final String DLT = "-dlt";
+
     @Bean
     NewTopics kafkaTopics() {
-        return new NewTopics(topic(ORDER_CREATED), topic(STOCK_RESERVED), topic(STOCK_REJECTED));
+        return new NewTopics(topic(ORDER_CREATED), topic(STOCK_RESERVED), topic(STOCK_REJECTED),
+                topic(STOCK_RESERVED + DLT), topic(STOCK_REJECTED + DLT));
     }
 
     private static NewTopic topic(String name) {

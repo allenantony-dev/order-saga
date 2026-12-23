@@ -1,4 +1,4 @@
-# Overrides the main application.yml, so a test can outlast the producer's own retries quickly.
+# Overrides the main application.yml with short timeouts and retries, to keep the tests fast.
 spring:
   kafka:
     producer:
@@ -6,3 +6,6 @@ spring:
         max.block.ms: 1000
         request.timeout.ms: 1000
         delivery.timeout.ms: 2000
+
+consumer:
+  first-retry-ms: 100

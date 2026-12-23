@@ -87,6 +87,53 @@ class OrderCreatedListenerTest {
         assertThat(event.reason()).isEqualTo("Product 999999 does not exist");
     }
 
+    @Test
+    void anEventSurvivesATemporaryFailure() throws Exception {
+        long productId = products.create("Lamp", 50000, 10).productId();
+        OrderCreated order = orderFor(productId, 3);
+
+        jdbc.sql("ALTER TABLE processed_events ADD CONSTRAINT outage CHECK (false) NOT VALID").update();
+        try {
+            send(order.orderId().toString(), order);
+            Thread.sleep(1000);
+        } finally {
+            jdbc.sql("ALTER TABLE processed_events DROP CONSTRAINT outage").update();
+        }
+
+        published(Topics.STOCK_RESERVED, order.orderId());
+        assertThat(products.find(productId).orElseThrow().stock()).isEqualTo(7);
+    }
+
+    @Test
+    void anEventThatKeepsFailingIsDeadLetteredAndDoesNotBlockTheNext() {
+        long productId = products.create("Chair", 350000, 10).productId();
+        OrderCreated failing = orderFor(productId, 3);
+        OrderCreated next = orderFor(productId, 1);
+        String key = failing.orderId().toString();
+
+        jdbc.sql("ALTER TABLE processed_events ADD CONSTRAINT poison CHECK (event_id <> '%s') NOT VALID"
+                .formatted(failing.eventId())).update();
+        try {
+            send(key, failing);
+            send(key, next);
+            await().atMost(Duration.ofSeconds(15)).until(() -> !outboxOf(next.orderId()).isEmpty());
+        } finally {
+            jdbc.sql("ALTER TABLE processed_events DROP CONSTRAINT poison").update();
+        }
+
+        assertThat(json.readValue(published(Topics.ORDER_CREATED + Topics.DLT, failing.orderId()), OrderCreated.class))
+                .isEqualTo(failing);
+        assertThat(products.find(productId).orElseThrow().stock()).isEqualTo(9);
+    }
+
+    @Test
+    void unreadableEventsAreDeadLettered() {
+        UUID orderId = UUID.randomUUID();
+        kafka.send(Topics.ORDER_CREATED, orderId.toString(), "not json").join();
+
+        assertThat(published(Topics.ORDER_CREATED + Topics.DLT, orderId)).isEqualTo("not json");
+    }
+
     private static OrderCreated orderFor(long productId, int quantity) {
         return new OrderCreated(UUID.randomUUID(), UUID.randomUUID(), 1, productId, quantity);
     }
