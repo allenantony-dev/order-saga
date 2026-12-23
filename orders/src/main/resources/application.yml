@@ -7,6 +7,10 @@ spring:
     password: orders
   kafka:
     bootstrap-servers: localhost:9092
+    consumer:
+      group-id: orders
+      # A service that starts for the first time still handles events sent before that.
+      auto-offset-reset: earliest
     producer:
       properties:
         # Fail within seconds when Kafka is down. The outbox keeps the event and tries again.
