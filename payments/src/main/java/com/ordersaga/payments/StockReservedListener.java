@@ -15,13 +15,15 @@ public class StockReservedListener {
     private static final Logger log = LoggerFactory.getLogger(StockReservedListener.class);
 
     private final ProcessedEvents processedEvents;
+    private final PaymentRepository payments;
     private final WalletRepository wallets;
     private final Outbox outbox;
     private final ObjectMapper json;
 
-    public StockReservedListener(ProcessedEvents processedEvents, WalletRepository wallets, Outbox outbox,
-            ObjectMapper json) {
+    public StockReservedListener(ProcessedEvents processedEvents, PaymentRepository payments,
+            WalletRepository wallets, Outbox outbox, ObjectMapper json) {
         this.processedEvents = processedEvents;
+        this.payments = payments;
         this.wallets = wallets;
         this.outbox = outbox;
         this.json = json;
@@ -36,6 +38,10 @@ public class StockReservedListener {
             log.info("orderId={} duplicate StockReserved ignored", orderId);
             return;
         }
+        if (!payments.create(orderId, event.customerId(), event.totalAmount())) {
+            log.warn("orderId={} already has a payment, StockReserved ignored", orderId);
+            return;
+        }
 
         if (wallets.charge(event.customerId(), event.totalAmount())) {
             outbox.add(Topics.PAYMENT_COMPLETED, orderId, new PaymentCompleted(UUID.randomUUID(), orderId));
@@ -44,6 +50,7 @@ public class StockReservedListener {
             String reason = wallets.find(event.customerId()).isPresent()
                     ? "Not enough money in the wallet"
                     : "Customer " + event.customerId() + " has no wallet";
+            payments.fail(orderId, reason);
             outbox.add(Topics.PAYMENT_FAILED, orderId, new PaymentFailed(UUID.randomUUID(), orderId, reason));
             log.info("orderId={} payment failed: {}", orderId, reason);
         }

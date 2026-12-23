@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 
@@ -100,6 +101,62 @@ class StockReservedListenerTest {
     }
 
     @Test
+    void aCompletedPaymentIsRecorded() {
+        wallets.create(205, 1000);
+        StockReserved reserved = reservedFor(205, 300);
+        send(reserved.orderId().toString(), reserved);
+        published(Topics.PAYMENT_COMPLETED, reserved.orderId());
+
+        Map<String, Object> payment = paymentOf(reserved.orderId());
+        assertThat(payment)
+                .containsEntry("customer_id", 205L)
+                .containsEntry("amount_paise", 300L)
+                .containsEntry("status", "COMPLETED")
+                .containsEntry("reason", null);
+        assertThat(payment.get("created_at")).isNotNull();
+    }
+
+    @Test
+    void aFailedPaymentIsRecordedWithTheReason() {
+        wallets.create(206, 299);
+        StockReserved reserved = reservedFor(206, 300);
+        send(reserved.orderId().toString(), reserved);
+        published(Topics.PAYMENT_FAILED, reserved.orderId());
+
+        assertThat(paymentOf(reserved.orderId()))
+                .containsEntry("customer_id", 206L)
+                .containsEntry("amount_paise", 300L)
+                .containsEntry("status", "FAILED")
+                .containsEntry("reason", "Not enough money in the wallet");
+    }
+
+    @Test
+    void aSecondEventForAPaidOrderNeverChargesAgain() {
+        wallets.create(207, 1000);
+        StockReserved first = reservedFor(207, 300);
+
+        send(first.orderId().toString(), first);
+        sendAgainWithANewEventId(first);
+
+        assertThat(wallets.find(207)).contains(new Wallet(207, 700));
+        assertThat(outboxOf(first.orderId())).hasSize(1);
+    }
+
+    @Test
+    void aSecondEventForAFailedOrderNeverChargesEvenIfThereIsMoneyNow() {
+        wallets.create(208, 0);
+        StockReserved first = reservedFor(208, 300);
+
+        send(first.orderId().toString(), first);
+        published(Topics.PAYMENT_FAILED, first.orderId());
+        wallets.topUp(208, 1000);
+        sendAgainWithANewEventId(first);
+
+        assertThat(wallets.find(208)).contains(new Wallet(208, 1000));
+        assertThat(outboxOf(first.orderId())).hasSize(1);
+    }
+
+    @Test
     void unreadableEventsAreDeadLettered() {
         UUID orderId = UUID.randomUUID();
         kafka.send(Topics.STOCK_RESERVED, orderId.toString(), "not json").join();
@@ -129,6 +186,20 @@ class StockReservedListenerTest {
 
     private static StockReserved reservedFor(long customerId, long totalAmount) {
         return new StockReserved(UUID.randomUUID(), UUID.randomUUID(), customerId, totalAmount);
+    }
+
+    /** Sends the same order under a new eventId, and waits until it has been handled. */
+    private void sendAgainWithANewEventId(StockReserved first) {
+        StockReserved second = new StockReserved(
+                UUID.randomUUID(), first.orderId(), first.customerId(), first.totalAmount());
+        send(first.orderId().toString(), second);
+        await().atMost(Duration.ofSeconds(15)).until(() ->
+                jdbc.sql("SELECT count(*) FROM processed_events WHERE event_id = :id")
+                        .param("id", second.eventId()).query(Long.class).single() == 1);
+    }
+
+    private Map<String, Object> paymentOf(UUID orderId) {
+        return jdbc.sql("SELECT * FROM payments WHERE order_id = :id").param("id", orderId).query().singleRow();
     }
 
     private void send(String key, StockReserved event) {
