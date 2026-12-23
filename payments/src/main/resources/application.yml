@@ -9,6 +9,18 @@ spring:
       data-source-properties:
         # Seconds. Without it, a connection that dies silently blocks its thread forever.
         socketTimeout: 30
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: payments
+      # A service that starts for the first time still handles events sent before that.
+      auto-offset-reset: earliest
+    producer:
+      properties:
+        # Fail within seconds when Kafka is down. The outbox keeps the event and tries again.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
   jackson:
     deserialization:
       # Otherwise an amount of 10.5 is silently read as 10.
@@ -16,3 +28,12 @@ spring:
 
 server:
   port: 8083
+
+outbox:
+  poll-interval: 200ms
+
+consumer:
+  # Doubles each time: 1, 2, 4, 8 and 16 seconds, then the dead-letter topic.
+  first-retry-ms: 1000
+  # While the database is down, retries never stop and the pause grows no longer than this.
+  max-outage-retry-ms: 10000

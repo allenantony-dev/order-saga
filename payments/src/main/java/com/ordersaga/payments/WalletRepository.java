@@ -46,4 +46,19 @@ public class WalletRepository {
                 .query(Wallet.class)
                 .optional();
     }
+
+    /**
+     * Takes the amount and returns true, or returns false if the balance is too low or there is no
+     * wallet. The balance check and the write are one statement, so concurrent charges cannot spend
+     * the same money.
+     */
+    public boolean charge(long customerId, long amountPaise) {
+        return jdbc.sql("""
+                        UPDATE wallets SET balance_paise = balance_paise - :amountPaise
+                        WHERE customer_id = :customerId AND balance_paise >= :amountPaise
+                        """)
+                .param("customerId", customerId)
+                .param("amountPaise", amountPaise)
+                .update() == 1;
+    }
 }
